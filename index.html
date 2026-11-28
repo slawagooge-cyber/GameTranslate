@@ -1,0 +1,108 @@
+
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GameTranslate</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101827;color:white;font-family:Arial,sans-serif;padding:22px}
+header{text-align:center;padding:20px 0}
+h1{font-size:30px;margin:5px;color:#65d6a5}
+p{color:#bdc9d8;line-height:1.5}
+.panel{background:#1d2b40;padding:18px;border-radius:16px;margin:16px 0}
+button,.upload{display:block;width:100%;padding:15px;border:0;border-radius:11px;background:#39b982;color:#071b13;font-size:16px;font-weight:bold;text-align:center;margin-top:12px}
+input{display:none}
+#preview{width:100%;border-radius:10px;margin-top:12px;display:none}
+#status{color:#65d6a5;font-size:14px}
+.result{white-space:pre-wrap;line-height:1.6;overflow-wrap:anywhere}
+.small{font-size:12px;color:#9eafc3}
+</style>
+</head>
+<body>
+<header>
+<h1>🎮 GameTranslate</h1>
+<p>Englische Spieltexte erkennen und auf Deutsch übersetzen.</p>
+</header>
+
+<div class="panel">
+<h3>1. Spielbild auswählen</h3>
+<label class="upload" for="image">📷 Screenshot auswählen</label>
+<input id="image" type="file" accept="image/*">
+<img id="preview">
+<button id="start" disabled>Text erkennen und übersetzen</button>
+<p id="status">Warte auf einen Screenshot …</p>
+</div>
+
+<div class="panel">
+<h3>2. Erkannter englischer Text</h3>
+<div id="english" class="result">Noch kein Text erkannt.</div>
+</div>
+
+<div class="panel">
+<h3>3. Deutsche Übersetzung</h3>
+<div id="german" class="result">Hier erscheint deine Übersetzung.</div>
+</div>
+
+<p class="small">GameTranslate · Kostenloser Prototyp · Die Texterkennung läuft im Browser. Für die Übersetzung wird der erkannte Text an einen externen Übersetzungsdienst gesendet.</p>
+
+<script>
+const imageInput=document.getElementById('image');
+const preview=document.getElementById('preview');
+const start=document.getElementById('start');
+const statusText=document.getElementById('status');
+let selectedImage=null;
+
+imageInput.addEventListener('change',()=>{
+ const file=imageInput.files[0];
+ if(!file)return;
+ selectedImage=file;
+ preview.src=URL.createObjectURL(file);
+ preview.style.display='block';
+ start.disabled=false;
+ statusText.textContent='Screenshot bereit.';
+ document.getElementById('english').textContent='Noch kein Text erkannt.';
+ document.getElementById('german').textContent='Hier erscheint deine Übersetzung.';
+});
+
+async function translateText(text){
+ const parts=text.match(/.{1,450}(\s|$)/g)||[text];
+ const translated=[];
+ for(const part of parts){
+  const url='https://api.mymemory.translated.net/get?q='+
+    encodeURIComponent(part.trim())+'&langpair=en|de';
+  const response=await fetch(url);
+  if(!response.ok)throw new Error('Übersetzungsdienst nicht erreichbar.');
+  const data=await response.json();
+  if(data.responseStatus!==200)throw new Error(data.responseDetails||'Übersetzung fehlgeschlagen.');
+  translated.push(data.responseData.translatedText);
+ }
+ return translated.join(' ');
+}
+
+start.addEventListener('click',async()=>{
+ if(!selectedImage)return;
+ start.disabled=true;
+ statusText.textContent='Texte werden erkannt …';
+ document.getElementById('english').textContent='';
+ document.getElementById('german').textContent='';
+ try{
+  const result=await Tesseract.recognize(selectedImage,'eng');
+  const text=result.data.text.trim();
+  if(!text)throw new Error('Kein lesbarer englischer Text gefunden.');
+  document.getElementById('english').textContent=text;
+  statusText.textContent='Übersetze ins Deutsche …';
+  const german=await translateText(text);
+  document.getElementById('german').textContent=german;
+  statusText.textContent='Fertig! Übersetzung abgeschlossen.';
+ }catch(error){
+  statusText.textContent='Fehler: '+error.message;
+ }finally{
+  start.disabled=false;
+ }
+});
+</script>
+</body>
+</html>
